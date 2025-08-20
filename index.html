@@ -1,0 +1,1012 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>📚 えいご カメラ よみあげ - English Camera Reader</title>
+
+    <!-- Meta tags for social sharing -->
+    <meta name="description" content="子ども向け英語絵本読み上げアプリ。カメラで絵本を撮影すると自動で英語を認識して読み上げます。">
+    <meta name="keywords" content="英語学習, 子ども, 絵本, カメラ, OCR, 読み上げ, Android, Pixel">
+    <meta name="author" content="English Learning Support Project">
+
+    <!-- Open Graph for social media -->
+    <meta property="og:title" content="えいご カメラ よみあげ - English Camera Reader">
+    <meta property="og:description" content="シャッター不要！カメラを向けるだけで英語を自動認識・読み上げ">
+    <meta property="og:type" content="website">
+    <meta property="og:image" content="https://images.unsplash.com/photo-1513475382585-d06e58bcb0e0?w=400">
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- Tesseract.js for OCR -->
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+
+    <!-- Favicon -->
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📚</text></svg>">
+
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            overflow-x: hidden;
+            touch-action: manipulation;
+        }
+
+        .app-container {
+            max-width: 480px;
+            margin: 0 auto;
+            padding: 16px;
+        }
+
+        .camera-container {
+            position: relative;
+            width: 100%;
+            background: #000;
+            border-radius: 16px;
+            overflow: hidden;
+            aspect-ratio: 4/3;
+        }
+
+        #camera-video {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: none;
+        }
+
+        .camera-placeholder {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(135deg, #f3f4f6, #e5e7eb);
+            color: #6b7280;
+        }
+
+        .scan-overlay {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 80%;
+            height: 60%;
+            border: 3px dashed rgba(34, 197, 94, 0.8);
+            border-radius: 12px;
+            pointer-events: none;
+            display: none;
+        }
+
+        .scan-line {
+            position: absolute;
+            width: 100%;
+            height: 2px;
+            background: linear-gradient(90deg, transparent, #22c55e, transparent);
+            animation: scan-animation 2s linear infinite;
+        }
+
+        @keyframes scan-animation {
+            0% { top: 0; opacity: 1; }
+            100% { top: 100%; opacity: 0.5; }
+        }
+
+        .control-button {
+            background: white;
+            color: #667eea;
+            padding: 14px 24px;
+            border-radius: 30px;
+            font-weight: 700;
+            font-size: 16px;
+            border: none;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+            min-width: 140px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+        }
+
+        .control-button:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(0,0,0,0.2);
+        }
+
+        .control-button:active {
+            transform: translateY(0);
+        }
+
+        .control-button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .control-button.active {
+            background: #22c55e;
+            color: white;
+        }
+
+        .control-button.danger {
+            background: #ef4444;
+            color: white;
+        }
+
+        .word-chip {
+            display: inline-block;
+            background: #e5e7eb;
+            color: #374151;
+            padding: 10px 16px;
+            margin: 4px;
+            border-radius: 20px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            user-select: none;
+        }
+
+        .word-chip:hover {
+            transform: scale(1.05);
+            background: #fbbf24;
+            color: #92400e;
+        }
+
+        .word-chip.speaking {
+            background: #10b981;
+            color: white;
+            animation: pulse-animation 0.6s ease-in-out;
+        }
+
+        @keyframes pulse-animation {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.1); }
+        }
+
+        .status-bar {
+            background: rgba(255,255,255,0.1);
+            backdrop-filter: blur(10px);
+            padding: 12px 16px;
+            border-radius: 12px;
+            text-align: center;
+            color: white;
+            font-weight: 600;
+            margin: 16px 0;
+        }
+
+        .loading-indicator {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 3px solid rgba(255,255,255,0.3);
+            border-radius: 50%;
+            border-top-color: #fff;
+            animation: spin 1s ease-in-out infinite;
+            margin-right: 8px;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        .debug-panel {
+            position: fixed;
+            bottom: 10px;
+            left: 10px;
+            right: 10px;
+            background: rgba(0,0,0,0.9);
+            color: #22c55e;
+            padding: 12px;
+            font-family: 'Courier New', monospace;
+            font-size: 11px;
+            border-radius: 8px;
+            max-height: 120px;
+            overflow-y: auto;
+            z-index: 1000;
+            line-height: 1.4;
+        }
+
+        .card {
+            background: white;
+            border-radius: 20px;
+            padding: 20px;
+            margin-bottom: 16px;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.1);
+        }
+
+        .speed-control {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 12px;
+            margin-top: 16px;
+        }
+
+        .speed-slider {
+            width: 120px;
+            height: 6px;
+            border-radius: 3px;
+            background: #e5e7eb;
+            outline: none;
+            -webkit-appearance: none;
+        }
+
+        .speed-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: #667eea;
+            cursor: pointer;
+        }
+
+        .text-result-area {
+            min-height: 100px;
+            max-height: 200px;
+            overflow-y: auto;
+            padding: 16px;
+            border: 2px dashed #d1d5db;
+            border-radius: 12px;
+            background: #f9fafb;
+        }
+
+        @media (max-width: 480px) {
+            .app-container {
+                padding: 12px;
+            }
+
+            .control-button {
+                padding: 12px 20px;
+                font-size: 14px;
+                min-width: 120px;
+            }
+
+            .word-chip {
+                font-size: 14px;
+                padding: 8px 12px;
+            }
+        }
+
+        /* GitHub corner style */
+        .github-corner {
+            position: fixed;
+            top: 0;
+            right: 0;
+            z-index: 999;
+        }
+
+        .github-corner svg {
+            fill: rgba(255,255,255,0.8);
+            color: #667eea;
+        }
+
+        .github-corner:hover svg {
+            fill: rgba(255,255,255,1);
+        }
+    </style>
+</head>
+<body>
+    <!-- GitHub Corner -->
+    <a href="https://github.com/english-camera-reader/english-camera-reader" class="github-corner" aria-label="View source on GitHub">
+        <svg width="80" height="80" viewBox="0 0 250 250" aria-hidden="true">
+            <path d="m0,0 0,250 250,0 0,-250z"/>
+            <path d="m128.3,109.0 c113.8,99.7 119.0,89.6 119.0,89.6 0,0 15.0,-48.0 -48.0,-68.0 -63.0,-20.0 -115.0,6.0 -115.0,6.0 0,0 -63.0,26.0 -48.0,68.0 15.0,42.0 48.0,-6.0 48.0,-6.0z" fill="currentColor" style="transform-origin: 130px 106px;" class="octo-arm"/>
+            <path d="m115.0,115.0 c14.0,0 25.0,11.0 25.0,25.0 0,14.0 -11.0,25.0 -25.0,25.0 -14.0,0 -25.0,-11.0 -25.0,-25.0 0,-14.0 11.0,-25.0 25.0,-25.0z m-90.0,-35.0 c0,76.0 127.0,122.0 127.0,122.0 0,0 127.0,-46.0 127.0,-122.0 0,-76.0 -57.0,-137.0 -127.0,-137.0 -70.0,0 -127.0,61.0 -127.0,137.0z" fill="currentColor" class="octo-body"/>
+        </svg>
+    </a>
+
+    <div class="app-container">
+        <!-- Header -->
+        <div class="text-center mb-6">
+            <h1 class="text-4xl font-bold text-white mb-2">
+                📚 えいご カメラ よみあげ
+            </h1>
+            <p class="text-white text-lg opacity-90">絵本にカメラを向けてね！</p>
+            <p class="text-white text-sm opacity-75 mt-2">
+                English Picture Book Camera Reader
+            </p>
+        </div>
+
+        <!-- Camera Section -->
+        <div class="card">
+            <div class="camera-container" id="camera-container">
+                <video id="camera-video" playsinline autoplay muted></video>
+                <div class="camera-placeholder" id="camera-placeholder">
+                    <div class="text-center">
+                        <div class="text-6xl mb-4">📷</div>
+                        <p class="text-lg font-semibold">カメラを起動</p>
+                        <p class="text-sm opacity-75 mt-1">Tap to start camera</p>
+                    </div>
+                </div>
+                <div class="scan-overlay" id="scan-overlay">
+                    <div class="scan-line"></div>
+                </div>
+            </div>
+
+            <!-- Camera Controls -->
+            <div class="flex gap-3 justify-center mt-6 flex-wrap">
+                <button id="start-camera-btn" class="control-button">
+                    📷 カメラ開始
+                </button>
+                <button id="scan-btn" class="control-button" style="display: none;">
+                    🔍 スキャン開始
+                </button>
+                <button id="stop-camera-btn" class="control-button danger" style="display: none;">
+                    ⏹ 停止
+                </button>
+            </div>
+        </div>
+
+        <!-- Status Bar -->
+        <div class="status-bar" id="status-bar">
+            カメラを起動してください
+        </div>
+
+        <!-- OCR Results -->
+        <div id="results-section" class="card" style="display: none;">
+            <h2 class="text-2xl font-bold mb-4 text-gray-800 flex items-center">
+                🔤 見つけた英語
+                <span class="ml-2 text-sm text-gray-500 font-normal">Found English</span>
+            </h2>
+
+            <div class="text-result-area" id="text-result">
+                <!-- Recognized words will appear here -->
+            </div>
+
+            <!-- Reading Controls -->
+            <div class="flex gap-3 justify-center mt-6 flex-wrap">
+                <button id="read-all-btn" class="control-button">
+                    🔊 全部読む
+                </button>
+                <button id="read-slow-btn" class="control-button">
+                    🐢 ゆっくり
+                </button>
+                <button id="stop-speech-btn" class="control-button danger">
+                    ⏸ 読み上げ停止
+                </button>
+            </div>
+
+            <!-- Speed Control -->
+            <div class="speed-control">
+                <span class="text-sm text-gray-600 font-semibold">速度 / Speed:</span>
+                <input type="range" id="speed-slider" class="speed-slider" min="0.5" max="2" step="0.1" value="1">
+                <span id="speed-value" class="text-sm font-bold text-purple-600">1.0x</span>
+            </div>
+        </div>
+
+        <!-- File Upload Alternative -->
+        <div class="card">
+            <button id="upload-btn" class="control-button w-full">
+                📁 写真を選ぶ（カメラが使えない場合）
+            </button>
+            <p class="text-center text-sm text-gray-500 mt-2">
+                Upload photo if camera is not available
+            </p>
+            <input type="file" id="file-input" accept="image/*" style="display: none;">
+        </div>
+
+        <!-- Footer -->
+        <div class="text-center mt-8 text-white opacity-75">
+            <p class="text-sm">
+                Made with ❤️ for Kids Learning English
+            </p>
+            <p class="text-xs mt-2">
+                Open Source Project • 
+                <a href="https://github.com/english-camera-reader/english-camera-reader" 
+                   class="underline hover:no-underline">
+                    GitHub
+                </a>
+            </p>
+        </div>
+    </div>
+
+    <!-- Hidden Canvas for OCR -->
+    <canvas id="capture-canvas" style="display: none;"></canvas>
+
+    <!-- Debug Panel -->
+    <div id="debug-panel" class="debug-panel"></div>
+
+    <script>
+        // Global Application State
+        class EnglishCameraReader {
+            constructor() {
+                this.stream = null;
+                this.ocrWorker = null;
+                this.isScanning = false;
+                this.scanInterval = null;
+                this.recognizedText = '';
+                this.cameraReady = false;
+
+                this.initializeElements();
+                this.initializeEventListeners();
+                this.checkBrowserCapabilities();
+
+                this.log('📱 English Camera Reader initialized');
+                this.log(`🌐 Protocol: ${location.protocol}`);
+                this.log(`📱 Device: ${this.getDeviceInfo()}`);
+                this.log(`🔗 GitHub: https://github.com/english-camera-reader/english-camera-reader`);
+            }
+
+            initializeElements() {
+                // Camera elements
+                this.video = document.getElementById('camera-video');
+                this.canvas = document.getElementById('capture-canvas');
+                this.cameraContainer = document.getElementById('camera-container');
+                this.cameraPlaceholder = document.getElementById('camera-placeholder');
+                this.scanOverlay = document.getElementById('scan-overlay');
+
+                // Control buttons
+                this.startCameraBtn = document.getElementById('start-camera-btn');
+                this.scanBtn = document.getElementById('scan-btn');
+                this.stopCameraBtn = document.getElementById('stop-camera-btn');
+                this.uploadBtn = document.getElementById('upload-btn');
+                this.fileInput = document.getElementById('file-input');
+
+                // Results elements
+                this.statusBar = document.getElementById('status-bar');
+                this.resultsSection = document.getElementById('results-section');
+                this.textResult = document.getElementById('text-result');
+                this.readAllBtn = document.getElementById('read-all-btn');
+                this.readSlowBtn = document.getElementById('read-slow-btn');
+                this.stopSpeechBtn = document.getElementById('stop-speech-btn');
+                this.speedSlider = document.getElementById('speed-slider');
+                this.speedValue = document.getElementById('speed-value');
+
+                // Debug panel
+                this.debugPanel = document.getElementById('debug-panel');
+            }
+
+            initializeEventListeners() {
+                this.startCameraBtn.addEventListener('click', () => this.startCamera());
+                this.scanBtn.addEventListener('click', () => this.toggleScanning());
+                this.stopCameraBtn.addEventListener('click', () => this.stopCamera());
+                this.uploadBtn.addEventListener('click', () => this.fileInput.click());
+                this.fileInput.addEventListener('change', (e) => this.handleFileUpload(e));
+
+                this.readAllBtn.addEventListener('click', () => this.speakAllText());
+                this.readSlowBtn.addEventListener('click', () => this.speakSlowly());
+                this.stopSpeechBtn.addEventListener('click', () => this.stopSpeech());
+                this.speedSlider.addEventListener('input', (e) => this.updateSpeedDisplay(e.target.value));
+
+                // Handle page visibility changes
+                document.addEventListener('visibilitychange', () => {
+                    if (document.hidden) {
+                        this.stopSpeech();
+                    }
+                });
+
+                // Cleanup on page unload
+                window.addEventListener('beforeunload', () => this.cleanup());
+            }
+
+            checkBrowserCapabilities() {
+                // Camera API check
+                if (!navigator.mediaDevices?.getUserMedia) {
+                    this.log('❌ Camera API not supported');
+                    this.startCameraBtn.disabled = true;
+                    this.startCameraBtn.textContent = '📷 カメラ非対応';
+                    this.updateStatus('このブラウザはカメラに対応していません');
+                }
+
+                // Speech API check
+                if (!window.speechSynthesis) {
+                    this.log('❌ Speech Synthesis API not supported');
+                    this.readAllBtn.disabled = true;
+                    this.readSlowBtn.disabled = true;
+                }
+
+                // Check if HTTPS
+                if (location.protocol !== 'https:' && !['localhost', '127.0.0.1'].includes(location.hostname)) {
+                    this.log('⚠️ Not using HTTPS - camera may not work');
+                    this.updateStatus('⚠️ HTTPSでない場合、カメラが動作しない可能性があります');
+                }
+            }
+
+            getDeviceInfo() {
+                const ua = navigator.userAgent;
+                if (ua.includes('Android')) {
+                    const match = ua.match(/Android\s([0-9\.]+)/);
+                    return `Android ${match ? match[1] : 'Unknown'}`;
+                }
+                if (ua.includes('iPhone') || ua.includes('iPad')) {
+                    return 'iOS';
+                }
+                return 'Desktop/Other';
+            }
+
+            log(message) {
+                const timestamp = new Date().toLocaleTimeString();
+                console.log(`[${timestamp}] ${message}`);
+
+                // Update debug panel
+                this.debugPanel.innerHTML = `[${timestamp}] ${message}<br>` + this.debugPanel.innerHTML;
+
+                // Keep only recent messages
+                const lines = this.debugPanel.innerHTML.split('<br>');
+                if (lines.length > 10) {
+                    this.debugPanel.innerHTML = lines.slice(0, 10).join('<br>');
+                }
+            }
+
+            updateStatus(message, isLoading = false) {
+                this.statusBar.innerHTML = isLoading 
+                    ? `<div class="loading-indicator"></div>${message}`
+                    : message;
+            }
+
+            async startCamera() {
+                this.log('🎬 Starting camera initialization...');
+                this.startCameraBtn.disabled = true;
+                this.updateStatus('カメラを起動中...', true);
+
+                try {
+                    // Progressive constraint fallback for better Android compatibility
+                    const constraintSets = [
+                        // Optimal for modern Android devices
+                        {
+                            video: {
+                                facingMode: 'environment',
+                                width: { ideal: 1280, max: 1920 },
+                                height: { ideal: 720, max: 1080 }
+                            }
+                        },
+                        // Basic environment camera
+                        {
+                            video: {
+                                facingMode: 'environment',
+                                width: { max: 1280 },
+                                height: { max: 720 }
+                            }
+                        },
+                        // Any rear camera
+                        {
+                            video: { facingMode: 'environment' }
+                        },
+                        // Any camera with size limit
+                        {
+                            video: {
+                                width: { max: 1280 },
+                                height: { max: 720 }
+                            }
+                        },
+                        // Last resort: Any video
+                        {
+                            video: true
+                        }
+                    ];
+
+                    let streamAcquired = false;
+                    let lastError = null;
+
+                    for (let i = 0; i < constraintSets.length && !streamAcquired; i++) {
+                        try {
+                            this.log(`📹 Attempting constraint set ${i + 1}/${constraintSets.length}`);
+                            this.updateStatus(`カメラ接続試行 ${i + 1}/${constraintSets.length}...`, true);
+
+                            this.stream = await navigator.mediaDevices.getUserMedia(constraintSets[i]);
+
+                            if (this.stream && this.stream.getVideoTracks().length > 0) {
+                                const videoTrack = this.stream.getVideoTracks()[0];
+                                this.log(`✅ Camera acquired: ${videoTrack.label}`);
+                                streamAcquired = true;
+                            }
+                        } catch (error) {
+                            this.log(`❌ Constraint set ${i + 1} failed: ${error.name} - ${error.message}`);
+                            lastError = error;
+
+                            if (this.stream) {
+                                this.stream.getTracks().forEach(track => track.stop());
+                                this.stream = null;
+                            }
+
+                            // Brief delay between attempts
+                            await new Promise(resolve => setTimeout(resolve, 300));
+                        }
+                    }
+
+                    if (!streamAcquired) {
+                        throw lastError || new Error('All camera access attempts failed');
+                    }
+
+                    // Configure video element
+                    this.log('🔧 Configuring video element...');
+                    this.video.srcObject = this.stream;
+
+                    // Wait for video metadata with timeout
+                    await new Promise((resolve, reject) => {
+                        const timeoutId = setTimeout(() => {
+                            reject(new Error('Video metadata load timeout (15s)'));
+                        }, 15000);
+
+                        const handleSuccess = () => {
+                            clearTimeout(timeoutId);
+                            this.log(`📺 Video ready: ${this.video.videoWidth}x${this.video.videoHeight}`);
+                            resolve();
+                        };
+
+                        const handleError = (error) => {
+                            clearTimeout(timeoutId);
+                            reject(new Error(`Video load error: ${error.message || 'Unknown'}`));
+                        };
+
+                        if (this.video.readyState >= 1) {
+                            handleSuccess();
+                        } else {
+                            this.video.addEventListener('loadedmetadata', handleSuccess, { once: true });
+                            this.video.addEventListener('error', handleError, { once: true });
+                        }
+                    });
+
+                    // Start video playback
+                    this.log('▶️ Starting video playback...');
+                    try {
+                        await this.video.play();
+                        this.log('✅ Video playback started successfully');
+                    } catch (playError) {
+                        this.log(`⚠️ Video play warning: ${playError.message}`);
+                    }
+
+                    // Update UI
+                    this.cameraPlaceholder.style.display = 'none';
+                    this.video.style.display = 'block';
+                    this.scanOverlay.style.display = 'block';
+
+                    this.startCameraBtn.style.display = 'none';
+                    this.scanBtn.style.display = 'inline-block';
+                    this.stopCameraBtn.style.display = 'inline-block';
+
+                    this.cameraReady = true;
+                    this.updateStatus('📷 カメラ準備完了！スキャンボタンを押してください');
+
+                    this.log('🎉 Camera initialization completed successfully');
+
+                } catch (error) {
+                    this.log(`💥 Camera initialization failed: ${error.name} - ${error.message}`);
+
+                    // Cleanup
+                    if (this.stream) {
+                        this.stream.getTracks().forEach(track => track.stop());
+                        this.stream = null;
+                    }
+
+                    this.startCameraBtn.disabled = false;
+                    this.updateStatus('❌ カメラの起動に失敗しました');
+
+                    // Show user-friendly error message
+                    this.showCameraErrorDialog(error);
+                }
+            }
+
+            showCameraErrorDialog(error) {
+                let title = 'カメラエラー';
+                let message = 'カメラを起動できませんでした。';
+                let suggestions = [];
+
+                switch (error.name) {
+                    case 'NotAllowedError':
+                    case 'PermissionDeniedError':
+                        title = 'カメラの許可が必要です';
+                        message = 'カメラの使用が拒否されています。';
+                        suggestions = [
+                            '1. ブラウザのアドレスバーのカメラアイコンをタップ',
+                            '2. "許可"を選択',
+                            '3. ページを再読み込み'
+                        ];
+                        break;
+
+                    case 'NotFoundError':
+                    case 'DevicesNotFoundError':
+                        title = 'カメラが見つかりません';
+                        message = 'デバイスのカメラにアクセスできません。';
+                        suggestions = [
+                            '1. 他のカメラアプリを閉じる',
+                            '2. デバイスを再起動',
+                            '3. "写真を選ぶ"ボタンをお試しください'
+                        ];
+                        break;
+
+                    case 'NotReadableError':
+                    case 'TrackStartError':
+                        title = 'カメラが使用中です';
+                        message = 'カメラが他のアプリで使用されています。';
+                        suggestions = [
+                            '1. 他のカメラアプリをすべて閉じる',
+                            '2. ページを再読み込み'
+                        ];
+                        break;
+
+                    default:
+                        if (error.message.includes('timeout')) {
+                            title = 'タイムアウト';
+                            message = 'カメラの初期化に時間がかかりすぎました。';
+                            suggestions = [
+                                '1. ページを再読み込み',
+                                '2. デバイスを再起動'
+                            ];
+                        }
+                        break;
+                }
+
+                const fullMessage = `${message}\n\n対処法:\n${suggestions.join('\n')}`;
+                alert(`${title}\n\n${fullMessage}`);
+            }
+
+            stopCamera() {
+                this.log('🛑 Stopping camera...');
+
+                this.stopScanning();
+
+                if (this.stream) {
+                    this.stream.getTracks().forEach(track => {
+                        this.log(`🔇 Stopping track: ${track.label || 'Unknown'}`);
+                        track.stop();
+                    });
+                    this.stream = null;
+                }
+
+                // Reset UI
+                this.video.style.display = 'none';
+                this.cameraPlaceholder.style.display = 'flex';
+                this.scanOverlay.style.display = 'none';
+                this.video.srcObject = null;
+
+                this.startCameraBtn.style.display = 'inline-block';
+                this.scanBtn.style.display = 'none';
+                this.stopCameraBtn.style.display = 'none';
+                this.startCameraBtn.disabled = false;
+
+                this.cameraReady = false;
+                this.updateStatus('カメラを起動してください');
+
+                this.log('✅ Camera stopped successfully');
+            }
+
+            async initializeOCR() {
+                if (!this.ocrWorker) {
+                    this.log('🤖 Initializing OCR worker...');
+                    this.updateStatus('OCRエンジンを準備中...', true);
+
+                    try {
+                        this.ocrWorker = await Tesseract.createWorker('eng');
+                        this.log('✅ OCR worker initialized successfully');
+                    } catch (error) {
+                        this.log(`💥 OCR initialization failed: ${error.message}`);
+                        throw error;
+                    }
+                }
+            }
+
+            async performOCR() {
+                if (!this.cameraReady || !this.video.videoWidth) {
+                    this.log('⚠️ Camera not ready for OCR');
+                    return;
+                }
+
+                try {
+                    this.log('🔍 Capturing frame for OCR...');
+                    this.updateStatus('📸 文字を認識中...', true);
+
+                    // Capture current video frame
+                    this.canvas.width = this.video.videoWidth;
+                    this.canvas.height = this.video.videoHeight;
+                    const ctx = this.canvas.getContext('2d');
+                    ctx.drawImage(this.video, 0, 0);
+
+                    // Initialize OCR if needed
+                    await this.initializeOCR();
+
+                    // Perform text recognition
+                    this.log('🔤 Performing text recognition...');
+                    const { data: { text } } = await this.ocrWorker.recognize(this.canvas);
+
+                    if (text && text.trim()) {
+                        this.recognizedText = text.trim();
+                        this.log(`📝 Text recognized: "${this.recognizedText.substring(0, 50)}..."`);
+                        this.displayRecognizedText(this.recognizedText);
+                        this.updateStatus('✅ 英語を発見！単語をタップして読み上げ');
+                        this.resultsSection.style.display = 'block';
+                    } else {
+                        this.log('🔍 No text found in current frame');
+                        this.updateStatus('🔍 スキャン中... 英語のテキストを探しています');
+                    }
+
+                } catch (error) {
+                    this.log(`💥 OCR processing error: ${error.message}`);
+                    this.updateStatus('❌ 文字認識エラー。角度や照明を調整してください');
+                }
+            }
+
+            displayRecognizedText(text) {
+                // Extract English words
+                const words = text.split(/\s+/)
+                    .map(word => word.replace(/[^a-zA-Z\s]/g, ''))
+                    .filter(word => word.length > 0 && /[a-zA-Z]/.test(word));
+
+                this.textResult.innerHTML = '';
+
+                if (words.length === 0) {
+                    this.textResult.innerHTML = '<p class="text-gray-500 text-center">英語の単語が見つかりませんでした</p>';
+                    return;
+                }
+
+                // Create clickable word chips
+                words.forEach((word, index) => {
+                    const wordChip = document.createElement('span');
+                    wordChip.className = 'word-chip';
+                    wordChip.textContent = word;
+                    wordChip.onclick = () => this.speakWord(word, wordChip);
+                    this.textResult.appendChild(wordChip);
+                });
+
+                this.log(`📝 Displayed ${words.length} words`);
+            }
+
+            toggleScanning() {
+                if (this.isScanning) {
+                    this.stopScanning();
+                } else {
+                    this.startScanning();
+                }
+            }
+
+            startScanning() {
+                if (this.isScanning || !this.cameraReady) return;
+
+                this.log('🔄 Starting continuous scanning...');
+                this.isScanning = true;
+                this.scanBtn.textContent = '⏸ スキャン停止';
+                this.scanBtn.classList.add('active');
+                this.scanOverlay.style.display = 'block';
+
+                // Perform initial scan
+                this.performOCR();
+
+                // Set up continuous scanning (every 3 seconds)
+                this.scanInterval = setInterval(() => {
+                    this.performOCR();
+                }, 3000);
+            }
+
+            stopScanning() {
+                if (!this.isScanning) return;
+
+                this.log('⏹ Stopping continuous scanning...');
+                this.isScanning = false;
+                this.scanBtn.textContent = '🔍 スキャン開始';
+                this.scanBtn.classList.remove('active');
+
+                if (this.scanInterval) {
+                    clearInterval(this.scanInterval);
+                    this.scanInterval = null;
+                }
+
+                if (this.cameraReady) {
+                    this.updateStatus('📷 スキャンを開始してください');
+                }
+            }
+
+            speakWord(text, element = null) {
+                this.log(`🗣 Speaking word: "${text}"`);
+
+                const utterance = new SpeechSynthesisUtterance(text);
+                utterance.lang = 'en-US';
+                utterance.rate = parseFloat(this.speedSlider.value);
+                utterance.pitch = 1.0;
+                utterance.volume = 1.0;
+
+                // Visual feedback
+                if (element) {
+                    utterance.onstart = () => {
+                        element.classList.add('speaking');
+                    };
+                    utterance.onend = () => {
+                        element.classList.remove('speaking');
+                    };
+                }
+
+                // Stop any current speech and speak new text
+                speechSynthesis.cancel();
+                speechSynthesis.speak(utterance);
+            }
+
+            speakAllText() {
+                if (!this.recognizedText) {
+                    this.log('⚠️ No text to speak');
+                    return;
+                }
+
+                this.log('🗣 Speaking all text');
+                this.speakWord(this.recognizedText);
+            }
+
+            speakSlowly() {
+                this.speedSlider.value = '0.7';
+                this.updateSpeedDisplay('0.7');
+                this.speakAllText();
+            }
+
+            stopSpeech() {
+                this.log('🔇 Stopping speech');
+                speechSynthesis.cancel();
+
+                // Remove speaking classes from all word chips
+                document.querySelectorAll('.word-chip.speaking').forEach(chip => {
+                    chip.classList.remove('speaking');
+                });
+            }
+
+            updateSpeedDisplay(value) {
+                this.speedValue.textContent = `${value}x`;
+            }
+
+            async handleFileUpload(event) {
+                const file = event.target.files[0];
+                if (!file) return;
+
+                this.log(`📁 Processing uploaded file: ${file.name} (${(file.size/1024/1024).toFixed(2)}MB)`);
+                this.updateStatus('📁 画像を処理中...', true);
+
+                const reader = new FileReader();
+                reader.onload = async (e) => {
+                    try {
+                        await this.initializeOCR();
+
+                        this.log('🔤 Processing uploaded image with OCR...');
+                        const { data: { text } } = await this.ocrWorker.recognize(e.target.result);
+
+                        if (text && text.trim()) {
+                            this.recognizedText = text.trim();
+                            this.log(`📝 Text extracted from image: "${this.recognizedText.substring(0, 50)}..."`);
+                            this.displayRecognizedText(this.recognizedText);
+                            this.resultsSection.style.display = 'block';
+                            this.updateStatus('✅ 画像から英語を発見！');
+                        } else {
+                            this.log('🔍 No text found in uploaded image');
+                            this.updateStatus('❌ 画像から英語のテキストが見つかりませんでした');
+                        }
+                    } catch (error) {
+                        this.log(`💥 File upload OCR error: ${error.message}`);
+                        this.updateStatus('❌ 画像の処理中にエラーが発生しました');
+                    }
+                };
+                reader.readAsDataURL(file);
+
+                // Clear file input
+                event.target.value = '';
+            }
+
+            cleanup() {
+                this.log('🧹 Cleaning up resources...');
+
+                if (this.ocrWorker) {
+                    this.ocrWorker.terminate();
+                    this.ocrWorker = null;
+                }
+
+                if (this.stream) {
+                    this.stream.getTracks().forEach(track => track.stop());
+                    this.stream = null;
+                }
+
+                this.stopSpeech();
+                this.stopScanning();
+            }
+        }
+
+        // Initialize the application when DOM is ready
+        document.addEventListener('DOMContentLoaded', () => {
+            window.englishCameraReader = new EnglishCameraReader();
+        });
+    </script>
+</body>
+</html>
